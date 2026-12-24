@@ -1,482 +1,442 @@
-import csv
 import io
 
 import streamlit as st
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font, PatternFill
+
 
 st.set_page_config(page_title="Planejamento Financeiro", layout="wide")
 
-st.markdown("""
-<style>
+st.markdown(
+    """
+    <style>
     :root {
-        --ink: #1D3029;
+        --ink: #1d3029;
         --muted: #687871;
-        --surface: #FFFFFF;
-        --line: #E1E9E5;
-        --accent: #1F6B52;
-        --canvas: #F5F8F6;
+        --surface: #ffffff;
+        --line: #e1e9e5;
+        --accent: #1f6b52;
+        --canvas: #f5f8f6;
     }
-
-    .block-container {
-        max-width: 1200px;
-        padding-top: 2.25rem;
-        padding-bottom: 3.5rem;
-    }
-
-    [data-testid="stAppViewContainer"] {
-        background: var(--canvas);
-        color: var(--ink);
-    }
-
-    [data-testid="stHeader"] {
-        background: transparent;
-    }
-
-    section[data-testid="stSidebar"] {
-        background: #EDF3F0;
-        border-right: 1px solid var(--line);
-    }
-
-    h1, h2, h3 {
-        color: var(--ink);
-        letter-spacing: -0.025em;
-    }
-
-    h1 {
-        font-size: 2.15rem;
-        font-weight: 650;
-    }
-
-    [data-testid="stCaptionContainer"] {
-        color: var(--muted);
-    }
-
+    .block-container { max-width: 1200px; padding-top: 2rem; }
+    [data-testid="stAppViewContainer"] { background: var(--canvas); color: var(--ink); }
+    section[data-testid="stSidebar"] { background: #edf3f0; border-right: 1px solid var(--line); }
     [data-testid="stMetric"] {
         background: var(--surface);
         border: 1px solid var(--line);
         border-radius: 12px;
-        padding: 1rem 1.1rem;
-        box-shadow: 0 2px 8px rgba(29, 48, 41, 0.035);
+        padding: 1rem;
     }
-
-    [data-testid="stMetricLabel"] {
-        color: var(--muted);
-        font-size: 0.88rem;
-    }
-
-    [data-testid="stTabs"] [role="tablist"] {
-        gap: 1rem;
-        border-bottom: 1px solid var(--line);
-    }
-
-    [data-testid="stTabs"] button[role="tab"] {
-        color: var(--muted);
-        font-weight: 550;
-    }
-
-    [data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
-        color: var(--accent);
-    }
-
-    .stButton button, .stFormSubmitButton button {
-        border-radius: 8px;
-        font-weight: 600;
-        min-height: 2.7rem;
-    }
-
-    .stFormSubmitButton button {
-        background: var(--accent);
-        border-color: var(--accent);
-    }
-
     [data-testid="stForm"] {
         background: var(--surface);
         border: 1px solid var(--line);
         border-radius: 14px;
-        padding: 1.4rem;
-        box-shadow: 0 4px 18px rgba(29, 48, 41, 0.045);
+        padding: 1.25rem;
     }
-
-    [data-testid="stProgress"] > div > div {
-        background: var(--accent);
-    }
-
-    hr {
-        border-color: var(--line);
-    }
-
-    @media (max-width: 640px) {
-        .block-container {
-            padding-top: 1.25rem;
-            padding-bottom: 2rem;
-        }
-
-        h1 {
-            font-size: 1.75rem;
-        }
-    }
-</style>
-""", unsafe_allow_html=True)
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
-def formatar_reais(valor):
-    valor_formatado = f"{valor:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
-    return f"R$ {valor_formatado}"
+def reais(valor):
+    texto = f"{valor:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    return f"R$ {texto}"
 
 
 def verificar_credenciais(usuario, senha):
-    if "usuarios" in st.secrets:
-        usuarios_validos = st.secrets["usuarios"]
-    else:
-        usuarios_validos = {
-            "admin": "1234",
-            "cliente01": "financas2026"
-        }
-    return usuario in usuarios_validos and usuarios_validos[usuario] == senha
+    usuarios = st.secrets.get("usuarios", {
+        "admin": "1234",
+        "cliente01": "financas2026",
+    })
+    return usuario in usuarios and usuarios[usuario] == senha
 
 
-def tela_login():
-    st.markdown("<br><br>", unsafe_allow_html=True)
+def login():
     col1, col2, col3 = st.columns([1, 1.35, 1])
     with col2:
         st.caption("CONSULTORIA FINANCEIRA")
         st.title("Acesso à plataforma")
-        st.markdown("Entre com as credenciais fornecidas pelo seu consultor.")
-        with st.form("form_login"):
+        with st.form("login"):
             usuario = st.text_input("Usuário")
             senha = st.text_input("Senha", type="password")
             entrar = st.form_submit_button("Entrar", use_container_width=True)
-
-            if entrar:
-                usuario = usuario.strip()
-                if verificar_credenciais(usuario, senha):
-                    st.session_state["autenticado"] = True
-                    st.session_state["usuario_logado"] = usuario
-                    st.rerun()
-                else:
-                    st.error("Usuário ou senha incorretos.")
+        if entrar:
+            if verificar_credenciais(usuario.strip(), senha):
+                st.session_state.autenticado = True
+                st.session_state.usuario = usuario.strip()
+                st.rerun()
+            else:
+                st.error("Usuário ou senha incorretos.")
 
 
 if "autenticado" not in st.session_state:
-    st.session_state["autenticado"] = False
+    st.session_state.autenticado = False
 
-if not st.session_state["autenticado"]:
-    tela_login()
+if not st.session_state.autenticado:
+    login()
     st.stop()
 
-valores_iniciais = {
-    "cliente_legacy": "Cliente",
-    "idade_legacy": 30,
-    "dependentes_legacy": 0,
-    "tipo_renda_legacy": "CLT / Servidor",
-    "risco_legacy": "Conservador",
-    "renda_legacy": 5000.0,
-    "essenciais_legacy": 2500.0,
-    "estilo_vida_legacy": 1200.0,
-    "parcelas_dividas_legacy": 0.0,
-    "reserva_atual_legacy": 10000.0,
-    "divida_total_legacy": 0.0,
+
+PADRAO = {
+    "nome": "Cliente",
+    "idade": 30,
+    "dependentes": 0,
+    "tipo_renda": "CLT / Servidor",
+    "risco": "Conservador",
+    "renda": 5000.0,
+    "essenciais": 2500.0,
+    "estilo": 1200.0,
+    "parcelas": 0.0,
+    "reserva": 10000.0,
+    "divida": 0.0,
+    "objetivo": "",
 }
-for chave, valor_inicial in valores_iniciais.items():
-    st.session_state.setdefault(chave, valor_inicial)
+
+for campo, valor in PADRAO.items():
+    st.session_state.setdefault(f"q_{campo}", valor)
+    st.session_state.setdefault(f"b_{campo}", valor)
 
 
-def simular_juros_compostos(valor_inicial, aporte_mensal, taxa_anual, anos):
-    taxa_mensal = (1 + taxa_anual) ** (1 / 12) - 1
-    montante = valor_inicial
-    for _ in range(anos * 12):
-        montante = (montante + aporte_mensal) * (1 + taxa_mensal)
-    return montante
+def dados_atuais():
+    return {campo: st.session_state[f"b_{campo}"] for campo in PADRAO}
+
+
+def sincronizar_questionario():
+    for campo in PADRAO:
+        st.session_state[f"q_{campo}"] = st.session_state[f"b_{campo}"]
+
+
+def sincronizar_orcamento():
+    for campo in PADRAO:
+        st.session_state[f"b_{campo}"] = st.session_state[f"q_{campo}"]
+
+
+def obter_diagnostico(dados):
+    renda = dados["renda"]
+    despesas = dados["essenciais"] + dados["estilo"] + dados["parcelas"]
+    saldo = renda - despesas
+    patrimonio = dados["reserva"] - dados["divida"]
+    depende = dados["dependentes"] > 0
+    meses_reserva = 12 if depende or "Autônomo" in dados["tipo_renda"] else 6
+    reserva_ideal = (dados["essenciais"] + dados["parcelas"]) * meses_reserva
+    return {
+        "despesas": despesas,
+        "saldo": saldo,
+        "patrimonio": patrimonio,
+        "meses_reserva": meses_reserva,
+        "reserva_ideal": reserva_ideal,
+    }
+
+
+def criar_workbook(dados=None, workbook_base=None):
+    dados = dados or dados_atuais()
+    indicador = obter_diagnostico(dados)
+
+    if workbook_base is None:
+        wb = Workbook()
+        wb.remove(wb.active)
+    else:
+        wb = workbook_base
+
+    if "Planejamento Financeiro" in wb.sheetnames:
+        del wb["Planejamento Financeiro"]
+    ws = wb.create_sheet("Planejamento Financeiro")
+
+    linhas = [
+        ("PLANEJAMENTO FINANCEIRO", ""),
+        ("Campo", "Resposta"),
+        ("Cliente", dados["nome"]),
+        ("Idade", dados["idade"]),
+        ("Dependentes", dados["dependentes"]),
+        ("Tipo de renda", dados["tipo_renda"]),
+        ("Perfil de risco", dados["risco"]),
+        ("Objetivo financeiro", dados["objetivo"]),
+        ("Renda líquida mensal (R$)", dados["renda"]),
+        ("Despesas essenciais mensais (R$)", dados["essenciais"]),
+        ("Estilo de vida mensal (R$)", dados["estilo"]),
+        ("Parcelas de dívidas mensais (R$)", dados["parcelas"]),
+        ("Patrimônio investido (R$)", dados["reserva"]),
+        ("Dívida total (R$)", dados["divida"]),
+        ("Despesas mensais totais (R$)", indicador["despesas"]),
+        ("Saldo mensal (R$)", indicador["saldo"]),
+        ("Patrimônio líquido (R$)", indicador["patrimonio"]),
+        (f"Reserva ideal ({indicador['meses_reserva']} meses) (R$)", indicador["reserva_ideal"]),
+    ]
+
+    for linha in linhas:
+        ws.append(linha)
+
+    ws["A1"].font = Font(size=16, bold=True, color="FFFFFF")
+    ws["A1"].fill = PatternFill("solid", fgColor="1F6B52")
+    ws.merge_cells("A1:B1")
+    for celula in ws[2]:
+        celula.font = Font(bold=True, color="FFFFFF")
+        celula.fill = PatternFill("solid", fgColor="687871")
+
+    ws.column_dimensions["A"].width = 42
+    ws.column_dimensions["B"].width = 28
+    for linha in range(3, ws.max_row + 1):
+        ws.cell(row=linha, column=2).number_format = 'R$ #,##0.00'
+    ws.freeze_panes = "A3"
+
+    saida = io.BytesIO()
+    wb.save(saida)
+    saida.seek(0)
+    return saida
+
+
+def importar_dados_excel(upload):
+    wb = load_workbook(upload, data_only=False)
+    mapa = {
+        "Cliente": "nome",
+        "Idade": "idade",
+        "Dependentes": "dependentes",
+        "Tipo de renda": "tipo_renda",
+        "Fonte de renda": "tipo_renda",
+        "Perfil de risco": "risco",
+        "Objetivo financeiro": "objetivo",
+        "Renda líquida mensal (R$)": "renda",
+        "Despesas essenciais mensais (R$)": "essenciais",
+        "Estilo de vida mensal (R$)": "estilo",
+        "Despesas com estilo de vida mensais (R$)": "estilo",
+        "Parcelas de dívidas mensais (R$)": "parcelas",
+        "Patrimônio investido (R$)": "reserva",
+        "Dívida total (R$)": "divida",
+    }
+    encontrados = {}
+    campos_numericos = {
+        "idade", "dependentes", "renda", "essenciais", "estilo",
+        "parcelas", "reserva", "divida",
+    }
+    campos_texto = {"nome", "tipo_renda", "risco", "objetivo"}
+    for ws in wb.worksheets:
+        for linha in ws.iter_rows():
+            if len(linha) < 2:
+                continue
+            campo = str(linha[0].value).strip() if linha[0].value is not None else ""
+            if campo in mapa and linha[1].value is not None:
+                chave = mapa[campo]
+                valor = linha[1].value
+                if chave in campos_numericos:
+                    try:
+                        texto = str(valor).replace("R$", "").replace(" ", "")
+                        if "," in texto and "." in texto:
+                            if texto.rfind(",") > texto.rfind("."):
+                                texto = texto.replace(".", "").replace(",", ".")
+                            else:
+                                texto = texto.replace(",", "")
+                        elif "," in texto:
+                            texto = texto.replace(".", "").replace(",", ".")
+                        elif "." in texto:
+                            partes = texto.split(".")
+                            if len(partes[-1]) == 3 and all(len(parte) == 3 for parte in partes[1:]):
+                                texto = "".join(partes)
+                        valor = float(texto)
+                        valor = int(valor) if chave in {"idade", "dependentes"} else valor
+                    except (TypeError, ValueError):
+                        continue
+                elif chave in campos_texto:
+                    valor = str(valor).strip()
+
+                if chave == "idade" and not 18 <= valor <= 100:
+                    continue
+                if chave == "dependentes" and not 0 <= valor <= 15:
+                    continue
+                if chave in {"renda", "essenciais", "estilo", "parcelas", "reserva", "divida"} and valor < 0:
+                    continue
+                if chave == "tipo_renda" and valor not in {
+                    "CLT / Servidor",
+                    "Autônomo / Empresário",
+                    "Aposentadoria / Renda passiva",
+                }:
+                    continue
+                if chave == "risco" and valor not in {"Conservador", "Moderado", "Arrojado"}:
+                    continue
+                encontrados[chave] = valor
+    return wb, encontrados
 
 
 with st.sidebar:
     st.caption("SESSÃO ATIVA")
-    st.markdown(f"**{st.session_state['usuario_logado']}**")
+    st.markdown(f"**{st.session_state.usuario}**")
     if st.button("Sair da conta", use_container_width=True):
-        st.session_state["autenticado"] = False
-        st.session_state["usuario_logado"] = ""
+        st.session_state.autenticado = False
+        st.session_state.usuario = ""
         st.rerun()
-    st.markdown("---")
-    st.caption("Planejamento financeiro")
 
 st.caption("CONSULTORIA FINANCEIRA")
 st.title("Planejamento financeiro")
-st.markdown("Organize seu orçamento, acompanhe indicadores e defina os próximos passos.")
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
-    "Questionário", "Orçamento", "Diagnóstico", "Gerar planilha",
-    "Perfil original (preservado)"
-])
+tab_questionario, tab_orcamento, tab_diagnostico, tab_planilhas = st.tabs(
+    ["Questionário", "Orçamento", "Diagnóstico", "Criar planilhas"]
+)
 
-with tab1:
-    st.subheader("Vamos conhecer sua situação financeira")
-    st.caption("Responda às perguntas para preencher seu perfil e preparar seu planejamento.")
-    with st.form("form_questionario"):
-        st.markdown("#### Sobre você")
-        nome_questionario = st.text_input(
-            "Como podemos chamar você?",
-            value=st.session_state.get("questionario_nome", "Cliente"),
-            key="questionario_nome"
-        )
+with tab_questionario:
+    st.subheader("Conheça sua situação financeira")
+    with st.form("questionario"):
+        nome = st.text_input("Como podemos chamar você?", key="q_nome")
         col1, col2 = st.columns(2)
         with col1:
-            idade_questionario = st.number_input(
-                "Qual é a sua idade?", min_value=18, max_value=100,
-                value=st.session_state.get("questionario_idade", 30),
-                key="questionario_idade"
+            st.number_input("Idade", min_value=18, max_value=100, key="q_idade")
+            st.selectbox(
+                "Como você recebe sua renda?",
+                ["CLT / Servidor", "Autônomo / Empresário", "Aposentadoria / Renda passiva"],
+                key="q_tipo_renda",
             )
+            st.number_input("Renda líquida mensal (R$)", min_value=0.0, step=100.0, key="q_renda")
+            st.number_input("Despesas essenciais (R$)", min_value=0.0, step=100.0, key="q_essenciais")
+            st.number_input("Estilo de vida (R$)", min_value=0.0, step=50.0, key="q_estilo")
         with col2:
-            dependentes_questionario = st.number_input(
-                "Quantas pessoas dependem financeiramente de você?",
-                min_value=0, max_value=15,
-                value=st.session_state.get("questionario_dependentes", 0),
-                key="questionario_dependentes"
+            st.number_input("Dependentes", min_value=0, max_value=15, key="q_dependentes")
+            st.selectbox(
+                "Reação a uma queda de 15% nos investimentos",
+                ["Conservador", "Moderado", "Arrojado"],
+                key="q_risco",
             )
-        tipo_renda_questionario = st.selectbox(
-            "Como você recebe sua renda?",
-            ["CLT / Servidor", "Autônomo / Empresário", "Aposentadoria / Renda passiva"],
-            key="questionario_tipo_renda"
-        )
-        risco_questionario = st.selectbox(
-            "Como você reagiria a uma queda temporária de 15% nos investimentos?",
-            ["Conservador", "Moderado", "Arrojado"],
-            help="Escolha a alternativa que melhor representa sua reação.",
-            key="questionario_risco"
-        )
+            st.number_input("Parcelas de dívidas (R$)", min_value=0.0, step=50.0, key="q_parcelas")
+            st.number_input("Patrimônio investido (R$)", min_value=0.0, step=500.0, key="q_reserva")
+            st.number_input("Dívida total (R$)", min_value=0.0, step=500.0, key="q_divida")
+        st.text_input("Principal objetivo financeiro", key="q_objetivo")
+        salvar = st.form_submit_button("Salvar questionário", type="primary", use_container_width=True)
 
-        st.markdown("#### Sua situação mensal")
-        col1, col2 = st.columns(2)
-        with col1:
-            renda_questionario = st.number_input(
-                "Quanto você recebe líquido por mês? (R$)",
-                min_value=0.0, value=st.session_state.get("questionario_renda", 0.0),
-                step=100.0, key="questionario_renda"
-            )
-            essenciais_questionario = st.number_input(
-                "Quanto gasta com moradia, contas, mercado e saúde? (R$)",
-                min_value=0.0, value=st.session_state.get("questionario_essenciais", 0.0),
-                step=100.0, key="questionario_essenciais"
-            )
-            estilo_vida_questionario = st.number_input(
-                "Quanto gasta com lazer, compras e assinaturas? (R$)",
-                min_value=0.0, value=st.session_state.get("questionario_estilo_vida", 0.0),
-                step=50.0, key="questionario_estilo_vida"
-            )
-        with col2:
-            parcelas_dividas_questionario = st.number_input(
-                "Quanto paga por mês em parcelas de dívidas? (R$)",
-                min_value=0.0, value=st.session_state.get("questionario_parcelas_dividas", 0.0),
-                step=50.0, key="questionario_parcelas_dividas"
-            )
-            reserva_atual_questionario = st.number_input(
-                "Quanto possui atualmente em investimentos e reservas? (R$)",
-                min_value=0.0, value=st.session_state.get("questionario_reserva_atual", 0.0),
-                step=500.0, key="questionario_reserva_atual"
-            )
-            divida_total_questionario = st.number_input(
-                "Qual é o saldo total das suas dívidas? (R$)",
-                min_value=0.0, value=st.session_state.get("questionario_divida_total", 0.0),
-                step=500.0, key="questionario_divida_total"
-            )
-        objetivo_questionario = st.text_input(
-            "Qual é seu principal objetivo financeiro?",
-            value=st.session_state.get("questionario_objetivo", ""),
-            key="questionario_objetivo"
-        )
-        enviar_questionario = st.form_submit_button(
-            "Salvar respostas", type="primary", use_container_width=True
-        )
-
-    if enviar_questionario:
-        if not nome_questionario.strip():
-            st.error("Informe como podemos chamar você para salvar as respostas.")
+    if salvar:
+        if not nome.strip():
+            st.error("Informe como podemos chamar você.")
         else:
-            st.session_state["cliente_legacy"] = nome_questionario.strip()
-            st.session_state["idade_legacy"] = idade_questionario
-            st.session_state["dependentes_legacy"] = dependentes_questionario
-            st.session_state["tipo_renda_legacy"] = tipo_renda_questionario
-            st.session_state["risco_legacy"] = risco_questionario
-            st.session_state["renda_legacy"] = renda_questionario
-            st.session_state["essenciais_legacy"] = essenciais_questionario
-            st.session_state["estilo_vida_legacy"] = estilo_vida_questionario
-            st.session_state["parcelas_dividas_legacy"] = parcelas_dividas_questionario
-            st.session_state["reserva_atual_legacy"] = reserva_atual_questionario
-            st.session_state["divida_total_legacy"] = divida_total_questionario
-            st.session_state["questionario_respostas_salvas"] = True
-            st.success("Respostas salvas. Elas já estão disponíveis no orçamento e no diagnóstico.")
+            st.session_state.q_nome = nome.strip()
+            sincronizar_orcamento()
+            st.success("Questionário salvo e orçamento atualizado.")
 
-    if st.session_state.get("questionario_respostas_salvas"):
-        st.caption("Você pode atualizar suas respostas a qualquer momento e salvá-las novamente.")
-
-with tab2:
+with tab_orcamento:
     st.subheader("Orçamento mensal e patrimônio")
-    st.caption("Revise os valores informados no questionário ou ajuste-os diretamente.")
-    col1, col2 = st.columns(2)
-    with col1:
-        renda = st.number_input(
-            "Renda líquida mensal (R$)", min_value=0.0,
-            step=100.0, key="renda_legacy"
-        )
-        essenciais = st.number_input(
-            "Despesas essenciais (R$)", min_value=0.0, step=100.0,
-            help="Moradia, contas, mercado e saúde.", key="essenciais_legacy"
-        )
-        estilo_vida = st.number_input(
-            "Estilo de vida (R$)", min_value=0.0, step=50.0,
-            help="Lazer, delivery, compras e assinaturas.", key="estilo_vida_legacy"
-        )
-    with col2:
-        parcelas_dividas = st.number_input(
-            "Parcelas de dívidas (R$)", min_value=0.0, step=50.0,
-            key="parcelas_dividas_legacy"
-        )
-        reserva_atual = st.number_input(
-            "Patrimônio investido (R$)", min_value=0.0, step=500.0,
-            key="reserva_atual_legacy"
-        )
-        divida_total = st.number_input(
-            "Saldo total de dívidas (R$)", min_value=0.0, step=500.0,
-            key="divida_total_legacy"
-        )
+    st.caption("Todos os campos podem ser alterados diretamente nesta aba.")
+    with st.form("orcamento"):
+        col1, col2 = st.columns(2)
+        with col1:
+            st.text_input("Nome do cliente", key="b_nome")
+            st.number_input("Idade", min_value=18, max_value=100, key="b_idade")
+            st.number_input("Dependentes", min_value=0, max_value=15, key="b_dependentes")
+            st.selectbox(
+                "Tipo de renda",
+                ["CLT / Servidor", "Autônomo / Empresário", "Aposentadoria / Renda passiva"],
+                key="b_tipo_renda",
+            )
+            st.selectbox(
+                "Perfil de risco",
+                ["Conservador", "Moderado", "Arrojado"],
+                key="b_risco",
+            )
+            st.text_input("Objetivo financeiro", key="b_objetivo")
+        with col2:
+            st.number_input("Renda líquida mensal (R$)", min_value=0.0, step=100.0, key="b_renda")
+            st.number_input("Despesas essenciais (R$)", min_value=0.0, step=100.0, key="b_essenciais")
+            st.number_input("Estilo de vida (R$)", min_value=0.0, step=50.0, key="b_estilo")
+            st.number_input("Parcelas de dívidas (R$)", min_value=0.0, step=50.0, key="b_parcelas")
+            st.number_input("Patrimônio investido (R$)", min_value=0.0, step=500.0, key="b_reserva")
+            st.number_input("Dívida total (R$)", min_value=0.0, step=500.0, key="b_divida")
+        salvar_orcamento = st.form_submit_button("Salvar alterações", type="primary", use_container_width=True)
 
-with tab3:
-    nome = st.session_state.get("cliente_legacy", "Cliente")
-    idade = st.session_state.get("idade_legacy", 30)
-    dependentes = st.session_state.get("dependentes_legacy", 0)
-    tipo_renda = st.session_state.get("tipo_renda_legacy", "CLT / Servidor")
-    risco = st.session_state.get("risco_legacy", "Conservador")
-    if renda <= 0:
-        st.warning("Informe uma renda mensal maior que zero na aba Orçamento.")
-    else:
-        despesa_total = essenciais + estilo_vida + parcelas_dividas
-        saldo_livre = renda - despesa_total
-        patrimonio_liquido = reserva_atual - divida_total
-
-        pct_essenciais = (essenciais / renda) * 100
-        pct_estilo = (estilo_vida / renda) * 100
-        pct_dividas = (parcelas_dividas / renda) * 100
-        taxa_poupanca = (saldo_livre / renda) * 100
-
-        meses_reserva = 6 if ("CLT" in tipo_renda or "Aposentadoria" in tipo_renda) and dependentes == 0 else 12
-        custo_base = essenciais + parcelas_dividas
-        reserva_ideal = custo_base * meses_reserva
-        cobertura_meses = (reserva_atual / custo_base) if custo_base > 0 else 0
-        falta_reserva = max(0.0, reserva_ideal - reserva_atual)
-
-        if saldo_livre < 0 or pct_dividas > 20 or divida_total > (renda * 3):
-            perfil = "Endividado ou deficitário"
-            cor_perfil = "error"
-        elif reserva_atual < reserva_ideal:
-            perfil = "Equilibrado em construção"
-            cor_perfil = "warning"
-        elif taxa_poupanca >= 20 and reserva_atual >= reserva_ideal:
-            perfil = "Construtor de patrimônio"
-            cor_perfil = "success"
+    if salvar_orcamento:
+        if not st.session_state.b_nome.strip():
+            st.error("Informe o nome do cliente.")
         else:
-            perfil = "Poupador conservador"
-            cor_perfil = "info"
+            st.session_state.b_nome = st.session_state.b_nome.strip()
+            sincronizar_questionario()
+            st.success("Orçamento atualizado em todo o planejamento.")
 
-        st.subheader(f"Diagnóstico de {nome}")
-        st.caption("Indicadores financeiros e recomendações para os próximos passos.")
-        getattr(st, cor_perfil)(f"**Perfil:** {perfil}")
+with tab_diagnostico:
+    dados = dados_atuais()
+    indicador = obter_diagnostico(dados)
+    if dados["renda"] <= 0:
+        st.warning("Informe uma renda mensal maior que zero no orçamento.")
+    else:
+        pct_essenciais = dados["essenciais"] / dados["renda"] * 100
+        pct_estilo = dados["estilo"] / dados["renda"] * 100
+        pct_dividas = dados["parcelas"] / dados["renda"] * 100
 
+        st.subheader(f"Diagnóstico de {dados['nome']}")
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Saldo mensal", formatar_reais(saldo_livre), f"{taxa_poupanca:.1f}% da renda")
-        m2.metric("Patrimônio líquido", formatar_reais(patrimonio_liquido))
-        m3.metric(f"Reserva ideal ({meses_reserva} meses)", formatar_reais(reserva_ideal))
-        m4.metric("Cobertura da reserva", f"{cobertura_meses:.1f} meses")
+        m1.metric("Saldo mensal", reais(indicador["saldo"]), f"{indicador['saldo'] / dados['renda'] * 100:.1f}% da renda")
+        m2.metric("Patrimônio líquido", reais(indicador["patrimonio"]))
+        m3.metric("Reserva ideal", reais(indicador["reserva_ideal"]))
+        m4.metric("Cobertura atual", f"{dados['reserva'] / max(dados['essenciais'] + dados['parcelas'], 1):.1f} meses")
 
-        st.markdown("---")
-        st.markdown("### Orçamento mensal")
-        st.caption("Referência: regra 50 / 30 / 20.")
-        st.write(f"**Essenciais:** {pct_essenciais:.1f}% (meta: até 50%)")
+        st.markdown("### Distribuição da renda")
+        st.write(f"Essenciais: {pct_essenciais:.1f}%")
         st.progress(min(pct_essenciais / 100, 1.0))
-        st.write(f"**Estilo de vida:** {pct_estilo:.1f}% (meta: até 30%)")
+        st.write(f"Estilo de vida: {pct_estilo:.1f}%")
         st.progress(min(pct_estilo / 100, 1.0))
-        st.write(f"**Dívidas:** {pct_dividas:.1f}% (meta: 0%)")
+        st.write(f"Dívidas: {pct_dividas:.1f}%")
         st.progress(min(pct_dividas / 100, 1.0))
 
-        st.markdown("---")
         st.markdown("### Plano de ação")
-        if saldo_livre < 0:
-            st.error(f"**Rever o orçamento:** déficit mensal de {formatar_reais(abs(saldo_livre))}. Avalie reduzir gastos variáveis.")
-        if divida_total > 0:
-            st.warning(f"**Priorizar dívidas:** saldo devedor de {formatar_reais(divida_total)}. Comece pelas dívidas com juros mais altos.")
-        if falta_reserva > 0 and saldo_livre > 0:
-            st.info(f"**Construir reserva:** faltam {formatar_reais(falta_reserva)}. Com aportes de {formatar_reais(saldo_livre)}/mês, a meta pode ser alcançada em aproximadamente {falta_reserva / saldo_livre:.1f} meses.")
-        elif falta_reserva == 0 and divida_total == 0:
-            st.success("**Base financeira sólida:** reserva completa e sem dívidas. Avalie os próximos investimentos conforme seu perfil de risco.")
+        if indicador["saldo"] < 0:
+            st.error(f"Déficit mensal de {reais(abs(indicador['saldo']))}. Revise gastos antes de investir.")
+        if dados["divida"] > 0:
+            st.warning(f"Saldo devedor: {reais(dados['divida'])}. Priorize dívidas com juros mais altos.")
+        falta = max(0.0, indicador["reserva_ideal"] - dados["reserva"])
+        if falta > 0 and indicador["saldo"] > 0:
+            prazo = falta / indicador["saldo"]
+            st.info(f"Faltam {reais(falta)} para completar a reserva. Com o saldo atual, a meta leva cerca de {prazo:.1f} meses.")
+        elif falta == 0:
+            st.success("Reserva concluída. Avalie investimentos conforme o perfil de risco.")
 
-        st.markdown("---")
         st.markdown("### Projeção patrimonial")
-        taxa_anual = 0.06 if "Conservador" in risco else 0.08 if "Moderado" in risco else 0.10
-        aporte_sim = max(saldo_livre, 0.0)
-        st.caption(f"Estimativa com rentabilidade real de {taxa_anual * 100:.0f}% ao ano, acima da inflação. Valores ilustrativos, não garantidos.")
+        taxa = 0.06 if dados["risco"] == "Conservador" else 0.08 if dados["risco"] == "Moderado" else 0.10
         cols = st.columns(4)
-        for idx, anos in enumerate([5, 10, 20, 30]):
-            futuro = simular_juros_compostos(reserva_atual, aporte_sim, taxa_anual, anos)
-            cols[idx].metric(f"Em {anos} anos (idade: {idade + anos})", formatar_reais(futuro))
+        for col, anos in zip(cols, [5, 10, 20, 30]):
+            montante = dados["reserva"]
+            taxa_mensal = (1 + taxa) ** (1 / 12) - 1
+            for _ in range(anos * 12):
+                montante = (montante + max(indicador["saldo"], 0.0)) * (1 + taxa_mensal)
+            col.metric(f"Em {anos} anos", reais(montante))
 
-with tab4:
-    st.subheader("Planilha com as respostas do cliente")
-    st.caption("Exporte as respostas e os principais indicadores em um arquivo CSV, compatível com Excel.")
-    if st.session_state.get("questionario_respostas_salvas"):
-        despesa_total_csv = essenciais + estilo_vida + parcelas_dividas
-        saldo_livre_csv = renda - despesa_total_csv
-        patrimonio_liquido_csv = reserva_atual - divida_total
-        meses_reserva_csv = 6 if ("CLT" in tipo_renda or "Aposentadoria" in tipo_renda) and dependentes == 0 else 12
-        reserva_ideal_csv = (essenciais + parcelas_dividas) * meses_reserva_csv
-        linhas_csv = [
-            ("Cliente", nome),
-            ("Idade", idade),
-            ("Dependentes", dependentes),
-            ("Fonte de renda", tipo_renda),
-            ("Perfil de risco", risco),
-            ("Objetivo financeiro", st.session_state.get("questionario_objetivo", "")),
-            ("Renda líquida mensal (R$)", renda),
-            ("Despesas essenciais mensais (R$)", essenciais),
-            ("Despesas com estilo de vida mensais (R$)", estilo_vida),
-            ("Parcelas de dívidas mensais (R$)", parcelas_dividas),
-            ("Patrimônio investido (R$)", reserva_atual),
-            ("Dívida total (R$)", divida_total),
-            ("Despesas mensais totais (R$)", despesa_total_csv),
-            ("Saldo mensal (R$)", saldo_livre_csv),
-            ("Patrimônio líquido (R$)", patrimonio_liquido_csv),
-            (f"Reserva ideal ({meses_reserva_csv} meses) (R$)", reserva_ideal_csv),
-        ]
-        arquivo = io.StringIO(newline="")
-        escritor = csv.writer(arquivo, delimiter=";")
-        escritor.writerow(["Campo", "Resposta"])
-        escritor.writerows(
-            (campo, f"{valor:.2f}".replace(".", ",") if isinstance(valor, float) else valor)
-            for campo, valor in linhas_csv
-        )
-        st.download_button(
-            "Baixar planilha CSV",
-            data="\ufeff" + arquivo.getvalue(),
-            file_name="planejamento_financeiro.csv",
-            mime="text/csv",
-            use_container_width=True
-        )
-    else:
-        st.info("Responda e salve o questionário antes de gerar a planilha.")
+with tab_planilhas:
+    st.subheader("Criar ou atualizar planilhas")
+    st.caption("Gere um novo Excel ou use um arquivo existente como base.")
 
-with tab5:
-    st.subheader("Perfil e objetivos")
-    st.caption("Aba original preservada para futuras alterações.")
+    arquivo_importado = st.file_uploader(
+        "Excel existente (opcional)",
+        type=["xlsx"],
+        help="A aba Planejamento Financeiro será criada ou substituída no arquivo.",
+    )
+
     col1, col2 = st.columns(2)
+    if arquivo_importado:
+        try:
+            wb_base, encontrados = importar_dados_excel(arquivo_importado)
+            if encontrados:
+                st.caption(f"{len(encontrados)} campos encontrados no Excel.")
+                if st.button("Importar campos encontrados"):
+                    for campo, valor in encontrados.items():
+                        st.session_state[f"b_{campo}"] = valor
+                    sincronizar_questionario()
+                    st.success("Dados importados para o orçamento.")
+            else:
+                st.info("Nenhum campo reconhecido foi encontrado. Você ainda pode adicionar o planejamento ao arquivo.")
+        except Exception as exc:
+            st.error(f"Não foi possível ler o Excel: {exc}")
+            wb_base = None
+    else:
+        wb_base = None
+
+    dados = dados_atuais()
+    workbook_novo = criar_workbook(dados, wb_base)
     with col1:
-        st.text_input("Cliente", key="cliente_legacy")
-        st.number_input("Idade", min_value=18, max_value=100, key="idade_legacy")
-        st.number_input("Dependentes", min_value=0, max_value=15, key="dependentes_legacy")
-    with col2:
-        tipo_renda = st.selectbox(
-            "Fonte de renda",
-            ["CLT / Servidor", "Autônomo / Empresário", "Aposentadoria / Renda passiva"],
-            key="tipo_renda_legacy"
+        st.download_button(
+            "Baixar planilha Excel",
+            data=workbook_novo.getvalue(),
+            file_name="planejamento_financeiro.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
         )
-        st.selectbox(
-            "Reação a uma queda de 15% nos investimentos",
-            ["Conservador", "Moderado", "Arrojado"],
-            help="Considere como reagiria a uma queda temporária no valor dos investimentos.",
-            key="risco_legacy"
+    with col2:
+        modelo = criar_workbook(PADRAO, None)
+        st.download_button(
+            "Baixar modelo vazio",
+            data=modelo.getvalue(),
+            file_name="modelo_planejamento_financeiro.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
         )

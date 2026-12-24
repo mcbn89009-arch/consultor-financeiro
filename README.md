@@ -1,13 +1,15 @@
 # Planejamento financeiro
 
-Aplicação Streamlit para coletar informações financeiras de clientes, exibir um diagnóstico e exportar os dados em uma planilha CSV compatível com Excel.
+Aplicação Streamlit para coletar informações financeiras de clientes, exibir um diagnóstico e criar planilhas Excel.
 
 ## Recursos
 
-- Questionário guiado para registrar perfil, orçamento, patrimônio, dívidas e objetivo financeiro.
-- Diagnóstico financeiro e projeções baseados nas respostas salvas.
-- Exportação das respostas e dos principais indicadores em `planejamento_financeiro.csv`.
-- Aba de perfil original preservada para futuras alterações.
+- Questionário guiado com perfil, orçamento, patrimônio, dívidas e objetivo financeiro.
+- Orçamento editável com todos os campos usados no questionário.
+- Diagnóstico financeiro e projeção patrimonial.
+- Exportação em `.xlsx` com uma aba dedicada ao planejamento.
+- Importação de um Excel existente e substituição ou criação da aba `Planejamento Financeiro`.
+- Modelo Excel vazio para iniciar uma nova planilha.
 
 ## Executar localmente
 
