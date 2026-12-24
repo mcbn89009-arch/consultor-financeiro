@@ -25,9 +25,23 @@ st.markdown(
     }
     .st-key-login-card {
         width: 100%;
-        max-width: 520px;
-        margin: 0 auto;
+        max-width: 460px;
+        margin: 8vh auto 0;
         box-sizing: border-box;
+        padding: 0 0.25rem;
+    }
+    .st-key-login-card [data-testid="stForm"] {
+        padding: 1.25rem 1.25rem 1.1rem;
+    }
+    .st-key-login-card h1 {
+        margin-top: 0.35rem;
+        margin-bottom: 1rem;
+        font-size: 2.25rem;
+        text-align: left;
+    }
+    .st-key-login-card [data-testid="stFormSubmitButton"] button {
+        min-height: 44px;
+        font-weight: 600;
     }
     [data-testid="stAppViewContainer"] { background: var(--canvas); color: var(--ink); }
     section[data-testid="stSidebar"] { background: #edf3f0; border-right: 1px solid var(--line); }
@@ -52,7 +66,11 @@ st.markdown(
         .block-container { padding: 1.25rem 1rem 2rem; }
         h1 { font-size: 1.7rem; }
         [data-testid="stForm"] { padding: 1rem; }
-        .st-key-login-card { max-width: 100%; }
+        .st-key-login-card {
+            max-width: 100%;
+            margin-top: 2.5vh;
+        }
+        .st-key-login-card h1 { font-size: 1.7rem; }
     }
     </style>
     """,
@@ -66,10 +84,14 @@ def reais(valor):
 
 
 def verificar_credenciais(usuario, senha):
-    usuarios = st.secrets.get("usuarios", {
+    usuarios_padrao = {
         "admin": "1234",
         "cliente01": "financas2026",
-    })
+    }
+    try:
+        usuarios = st.secrets.get("usuarios", usuarios_padrao)
+    except st.errors.StreamlitSecretNotFoundError:
+        usuarios = usuarios_padrao
     return usuario in usuarios and usuarios[usuario] == senha
 
 
@@ -111,6 +133,8 @@ PADRAO = {
     "reserva": 10000.0,
     "divida": 0.0,
     "objetivo": "",
+    "meta": 50000.0,
+    "prazo_meses": 36,
 }
 
 for campo, valor in PADRAO.items():
@@ -178,9 +202,41 @@ def obter_diagnostico(dados):
     }
 
 
+def criar_plano_financeiro(dados, indicador):
+    meta = max(dados["meta"], 0.0)
+    prazo = max(dados["prazo_meses"], 1)
+    falta = max(0.0, meta - dados["reserva"])
+    aporte_sugerido = falta / prazo
+    aporte_disponivel = max(indicador["saldo"], 0.0)
+
+    if falta == 0:
+        status = "Meta já alcançada"
+        viavel = True
+    elif aporte_sugerido <= aporte_disponivel:
+        status = "Meta viável"
+        viavel = True
+    else:
+        status = "Meta exige ajuste"
+        viavel = False
+
+    meses_previstos = 0 if falta == 0 else (
+        int((falta + aporte_disponivel - 1) // aporte_disponivel)
+        if aporte_disponivel > 0 else 0
+    )
+    return {
+        "falta": falta,
+        "aporte_sugerido": aporte_sugerido,
+        "aporte_disponivel": aporte_disponivel,
+        "meses_previstos": meses_previstos,
+        "status": status,
+        "viavel": viavel,
+    }
+
+
 def criar_workbook(dados=None, workbook_base=None):
     dados = dados or dados_atuais()
     indicador = obter_diagnostico(dados)
+    plano = criar_plano_financeiro(dados, indicador)
 
     if workbook_base is None:
         wb = Workbook()
@@ -207,10 +263,15 @@ def criar_workbook(dados=None, workbook_base=None):
         ("Parcelas de dívidas mensais (R$)", dados["parcelas"]),
         ("Patrimônio investido (R$)", dados["reserva"]),
         ("Dívida total (R$)", dados["divida"]),
+        ("Meta financeira (R$)", dados["meta"]),
+        ("Prazo da meta (meses)", dados["prazo_meses"]),
         ("Despesas mensais totais (R$)", indicador["despesas"]),
         ("Saldo mensal (R$)", indicador["saldo"]),
         ("Patrimônio líquido (R$)", indicador["patrimonio"]),
         (f"Reserva ideal ({indicador['meses_reserva']} meses) (R$)", indicador["reserva_ideal"]),
+        ("Valor restante da meta (R$)", plano["falta"]),
+        ("Aporte mensal sugerido (R$)", plano["aporte_sugerido"]),
+        ("Situação da meta", plano["status"]),
     ]
 
     for linha in linhas:
@@ -226,7 +287,9 @@ def criar_workbook(dados=None, workbook_base=None):
     ws.column_dimensions["A"].width = 42
     ws.column_dimensions["B"].width = 28
     for linha in range(3, ws.max_row + 1):
-        ws.cell(row=linha, column=2).number_format = 'R$ #,##0.00'
+        valor = ws.cell(row=linha, column=2).value
+        if isinstance(valor, (int, float)) and ws.cell(row=linha, column=1).value != "Prazo da meta (meses)":
+            ws.cell(row=linha, column=2).number_format = 'R$ #,##0.00'
     ws.freeze_panes = "A3"
 
     saida = io.BytesIO()
@@ -252,11 +315,13 @@ def importar_dados_excel(upload):
         "Parcelas de dívidas mensais (R$)": "parcelas",
         "Patrimônio investido (R$)": "reserva",
         "Dívida total (R$)": "divida",
+        "Meta financeira (R$)": "meta",
+        "Prazo da meta (meses)": "prazo_meses",
     }
     encontrados = {}
     campos_numericos = {
         "idade", "dependentes", "renda", "essenciais", "estilo",
-        "parcelas", "reserva", "divida",
+        "parcelas", "reserva", "divida", "meta", "prazo_meses",
     }
     campos_texto = {"nome", "tipo_renda", "risco", "objetivo"}
     for ws in wb.worksheets:
@@ -292,7 +357,9 @@ def importar_dados_excel(upload):
                     continue
                 if chave == "dependentes" and not 0 <= valor <= 15:
                     continue
-                if chave in {"renda", "essenciais", "estilo", "parcelas", "reserva", "divida"} and valor < 0:
+                if chave == "prazo_meses" and not 1 <= valor <= 600:
+                    continue
+                if chave in {"renda", "essenciais", "estilo", "parcelas", "reserva", "divida", "meta"} and valor < 0:
                     continue
                 if chave == "tipo_renda" and valor not in {
                     "CLT / Servidor",
@@ -317,8 +384,8 @@ with st.sidebar:
 st.caption("CONSULTORIA FINANCEIRA")
 st.title("Planejamento financeiro")
 
-tab_questionario, tab_orcamento, tab_diagnostico, tab_planilhas = st.tabs(
-    ["Questionário", "Orçamento", "Diagnóstico", "Criar planilhas"]
+tab_questionario, tab_orcamento, tab_diagnostico, tab_plano, tab_planilhas = st.tabs(
+    ["Questionário", "Orçamento", "Diagnóstico", "Plano financeiro", "Criar planilhas"]
 )
 
 with tab_questionario:
@@ -346,6 +413,8 @@ with tab_questionario:
             st.number_input("Parcelas de dívidas (R$)", min_value=0.0, step=50.0, key="q_parcelas")
             st.number_input("Patrimônio investido (R$)", min_value=0.0, step=500.0, key="q_reserva")
             st.number_input("Dívida total (R$)", min_value=0.0, step=500.0, key="q_divida")
+            st.number_input("Meta financeira (R$)", min_value=0.0, step=1000.0, key="q_meta")
+            st.number_input("Prazo da meta (meses)", min_value=1, max_value=600, step=1, key="q_prazo_meses")
         st.text_input("Principal objetivo financeiro", key="q_objetivo")
         st.form_submit_button(
             "Salvar questionário",
@@ -385,6 +454,8 @@ with tab_orcamento:
             st.number_input("Parcelas de dívidas (R$)", min_value=0.0, step=50.0, key="b_parcelas")
             st.number_input("Patrimônio investido (R$)", min_value=0.0, step=500.0, key="b_reserva")
             st.number_input("Dívida total (R$)", min_value=0.0, step=500.0, key="b_divida")
+            st.number_input("Meta financeira (R$)", min_value=0.0, step=1000.0, key="b_meta")
+            st.number_input("Prazo da meta (meses)", min_value=1, max_value=600, step=1, key="b_prazo_meses")
         st.form_submit_button(
             "Salvar alterações",
             type="primary",
@@ -442,6 +513,54 @@ with tab_diagnostico:
             for _ in range(anos * 12):
                 montante = (montante + max(indicador["saldo"], 0.0)) * (1 + taxa_mensal)
             col.metric(f"Em {anos} anos", reais(montante))
+
+with tab_plano:
+    dados = dados_atuais()
+    indicador = obter_diagnostico(dados)
+    plano = criar_plano_financeiro(dados, indicador)
+
+    st.subheader("Plano financeiro personalizado")
+    st.caption("A meta é calculada com o patrimônio atual e o saldo mensal disponível.")
+
+    p1, p2, p3, p4 = st.columns(4)
+    p1.metric("Meta", reais(dados["meta"]))
+    p2.metric("Prazo", f"{dados['prazo_meses']} meses")
+    p3.metric("Aporte sugerido", reais(plano["aporte_sugerido"]))
+    p4.metric("Status", plano["status"])
+
+    if dados["renda"] <= 0:
+        st.warning("Informe uma renda mensal válida para montar o plano.")
+    elif plano["viavel"]:
+        st.success(
+            f"Você pode alcançar a meta guardando {reais(plano['aporte_sugerido'])} por mês "
+            f"dentro do prazo escolhido."
+        )
+    else:
+        necessidade = plano["aporte_sugerido"] - plano["aporte_disponivel"]
+        st.error(
+            f"O aporte sugerido excede o saldo disponível em {reais(necessidade)} por mês. "
+            "Aumente a renda, reduza gastos ou amplie o prazo da meta."
+        )
+
+    st.markdown("### Cronograma mensal")
+    if plano["falta"] == 0:
+        st.info("Não há saldo restante para concluir esta meta.")
+    else:
+        patrimonio = dados["reserva"]
+        aporte = max(plano["aporte_disponivel"], 0.0)
+        prazo_ativacao = max(dados["prazo_meses"], 1)
+        cronograma = []
+        for mes in range(1, prazo_ativacao + 1):
+            patrimonio += aporte
+            cronograma.append({
+                "Mês": mes,
+                "Patrimônio projetado": reais(patrimonio),
+                "Meta restante": reais(max(0.0, dados["meta"] - patrimonio)),
+            })
+            if patrimonio >= dados["meta"]:
+                break
+        if cronograma:
+            st.dataframe(cronograma, use_container_width=True, hide_index=True)
 
 with tab_planilhas:
     st.subheader("Criar ou atualizar planilhas")
