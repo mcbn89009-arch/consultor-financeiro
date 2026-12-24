@@ -23,6 +23,12 @@ st.markdown(
         padding: 2rem 1.5rem 3rem;
         box-sizing: border-box;
     }
+    .st-key-login-card {
+        width: 100%;
+        max-width: 520px;
+        margin: 0 auto;
+        box-sizing: border-box;
+    }
     [data-testid="stAppViewContainer"] { background: var(--canvas); color: var(--ink); }
     section[data-testid="stSidebar"] { background: #edf3f0; border-right: 1px solid var(--line); }
     h1 {
@@ -46,6 +52,7 @@ st.markdown(
         .block-container { padding: 1.25rem 1rem 2rem; }
         h1 { font-size: 1.7rem; }
         [data-testid="stForm"] { padding: 1rem; }
+        .st-key-login-card { max-width: 100%; }
     }
     </style>
     """,
@@ -67,8 +74,7 @@ def verificar_credenciais(usuario, senha):
 
 
 def login():
-    col1, col2, col3 = st.columns([1, 2, 1])
-    with col2:
+    with st.container(key="login-card"):
         st.caption("CONSULTORIA FINANCEIRA")
         st.title("Acesso à plataforma")
         with st.form("login"):
@@ -124,6 +130,35 @@ def sincronizar_questionario():
 def sincronizar_orcamento():
     for campo in PADRAO:
         st.session_state[f"b_{campo}"] = st.session_state[f"q_{campo}"]
+
+
+def salvar_questionario():
+    nome = st.session_state.q_nome.strip()
+    if not nome:
+        st.session_state.questionario_status = ("error", "Informe como podemos chamar você.")
+        return
+
+    st.session_state.q_nome = nome
+    sincronizar_orcamento()
+    st.session_state.questionario_status = ("success", "Questionário salvo e orçamento atualizado.")
+
+
+def salvar_orcamento():
+    nome = st.session_state.b_nome.strip()
+    if not nome:
+        st.session_state.orcamento_status = ("error", "Informe o nome do cliente.")
+        return
+
+    st.session_state.b_nome = nome
+    sincronizar_questionario()
+    st.session_state.orcamento_status = ("success", "Orçamento atualizado em todo o planejamento.")
+
+
+def importar_campos_encontrados():
+    for campo, valor in st.session_state.importacao_encontrados.items():
+        st.session_state[f"b_{campo}"] = valor
+    sincronizar_questionario()
+    st.session_state.importacao_status = ("success", "Dados importados para o orçamento.")
 
 
 def obter_diagnostico(dados):
@@ -312,15 +347,16 @@ with tab_questionario:
             st.number_input("Patrimônio investido (R$)", min_value=0.0, step=500.0, key="q_reserva")
             st.number_input("Dívida total (R$)", min_value=0.0, step=500.0, key="q_divida")
         st.text_input("Principal objetivo financeiro", key="q_objetivo")
-        salvar = st.form_submit_button("Salvar questionário", type="primary", use_container_width=True)
+        st.form_submit_button(
+            "Salvar questionário",
+            type="primary",
+            use_container_width=True,
+            on_click=salvar_questionario,
+        )
 
-    if salvar:
-        if not nome.strip():
-            st.error("Informe como podemos chamar você.")
-        else:
-            st.session_state.q_nome = nome.strip()
-            sincronizar_orcamento()
-            st.success("Questionário salvo e orçamento atualizado.")
+    status = st.session_state.pop("questionario_status", None)
+    if status:
+        getattr(st, status[0])(status[1])
 
 with tab_orcamento:
     st.subheader("Orçamento mensal e patrimônio")
@@ -349,15 +385,16 @@ with tab_orcamento:
             st.number_input("Parcelas de dívidas (R$)", min_value=0.0, step=50.0, key="b_parcelas")
             st.number_input("Patrimônio investido (R$)", min_value=0.0, step=500.0, key="b_reserva")
             st.number_input("Dívida total (R$)", min_value=0.0, step=500.0, key="b_divida")
-        salvar_orcamento = st.form_submit_button("Salvar alterações", type="primary", use_container_width=True)
+        st.form_submit_button(
+            "Salvar alterações",
+            type="primary",
+            use_container_width=True,
+            on_click=salvar_orcamento,
+        )
 
-    if salvar_orcamento:
-        if not st.session_state.b_nome.strip():
-            st.error("Informe o nome do cliente.")
-        else:
-            st.session_state.b_nome = st.session_state.b_nome.strip()
-            sincronizar_questionario()
-            st.success("Orçamento atualizado em todo o planejamento.")
+    status = st.session_state.pop("orcamento_status", None)
+    if status:
+        getattr(st, status[0])(status[1])
 
 with tab_diagnostico:
     dados = dados_atuais()
@@ -421,12 +458,9 @@ with tab_planilhas:
         try:
             wb_base, encontrados = importar_dados_excel(arquivo_importado)
             if encontrados:
+                st.session_state.importacao_encontrados = encontrados
                 st.caption(f"{len(encontrados)} campos encontrados no Excel.")
-                if st.button("Importar campos encontrados"):
-                    for campo, valor in encontrados.items():
-                        st.session_state[f"b_{campo}"] = valor
-                    sincronizar_questionario()
-                    st.success("Dados importados para o orçamento.")
+                st.button("Importar campos encontrados", on_click=importar_campos_encontrados)
             else:
                 st.info("Nenhum campo reconhecido foi encontrado. Você ainda pode adicionar o planejamento ao arquivo.")
         except Exception as exc:
@@ -434,6 +468,10 @@ with tab_planilhas:
             wb_base = None
     else:
         wb_base = None
+
+    status = st.session_state.pop("importacao_status", None)
+    if status:
+        getattr(st, status[0])(status[1])
 
     dados = dados_atuais()
     workbook_novo = criar_workbook(dados, wb_base)
