@@ -1,7 +1,56 @@
 import streamlit as st
-from datetime import datetime
 
-st.set_page_config(page_title="Consultor Financeiro Analítico", page_icon="🔐", layout="wide")
+st.set_page_config(page_title="Consultor Financeiro Analítico", page_icon="📈", layout="wide")
+
+st.markdown("""
+<style>
+    .block-container {
+        max-width: 1200px;
+        padding-top: 2rem;
+        padding-bottom: 3rem;
+    }
+
+    [data-testid="stAppViewContainer"] {
+        background-color: #F6F8F7;
+    }
+
+    [data-testid="stHeader"] {
+        background-color: transparent;
+    }
+
+    section[data-testid="stSidebar"] {
+        background-color: #EAF2EF;
+    }
+
+    [data-testid="stMetric"] {
+        background: #FFFFFF;
+        border: 1px solid #E3EAE7;
+        border-radius: 12px;
+        padding: 16px;
+    }
+
+    [data-testid="stTabs"] [role="tablist"] {
+        gap: 8px;
+    }
+
+    .stButton button, .stFormSubmitButton button {
+        border-radius: 8px;
+        font-weight: 600;
+    }
+
+    [data-testid="stForm"] {
+        background: #FFFFFF;
+        border: 1px solid #E3EAE7;
+        border-radius: 12px;
+        padding: 1.25rem;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+
+def formatar_reais(valor):
+    valor_formatado = f"{valor:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    return f"R$ {valor_formatado}"
 
 # =================================================================
 # SISTEMA DE AUTENTICAÇÃO
@@ -65,13 +114,14 @@ with st.sidebar:
     st.markdown("---")
     st.caption("Sistema Exclusivo de Planejamento Financeiro")
 
-st.title("📊 Sistema Analítico de Planejamento Financeiro")
-st.markdown("Preencha os dados nas abas abaixo para gerar o raio-X financeiro completo.")
+st.title("📊 Planejamento Financeiro")
+st.markdown("Organize o orçamento, entenda seu momento financeiro e acompanhe um plano de ação.")
 
 tab1, tab2, tab3 = st.tabs(["1. Anamnese", "2. Orçamento e Patrimônio", "3. Diagnóstico e Plano"])
 
 with tab1:
     st.subheader("Perfil Pessoal e Objetivos")
+    st.caption("Conte um pouco sobre o cliente para personalizar o diagnóstico.")
     col1, col2 = st.columns(2)
     with col1:
         nome = st.text_input("Nome do(a) cliente", value="Cliente")
@@ -89,6 +139,7 @@ with tab1:
 
 with tab2:
     st.subheader("Fluxo de Caixa Mensal e Balanço (R$)")
+    st.caption("Informe valores mensais e saldos atuais para calcular o orçamento.")
     col1, col2 = st.columns(2)
     with col1:
         renda = st.number_input("Renda líquida mensal total (R$)", min_value=0.0, value=5000.0, step=100.0)
@@ -131,13 +182,14 @@ with tab3:
             perfil = "POUPADOR CONSERVADOR"
             cor_perfil = "info"
 
-        st.subheader(f"Diagnóstico Financeiro: {nome}")
+        st.subheader(f"Diagnóstico financeiro de {nome}")
+        st.caption("Resumo dos principais indicadores, seguido de recomendações para os próximos passos.")
         getattr(st, cor_perfil)(f"**Perfil Classificado:** {perfil}")
 
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Saldo Livre Mensal", f"R$ {saldo_livre:,.2f}", f"{taxa_poupanca:.1f}% da renda")
-        m2.metric("Patrimônio Líquido", f"R$ {patrimonio_liquido:,.2f}")
-        m3.metric(f"Reserva Ideal ({meses_reserva}m)", f"R$ {reserva_ideal:,.2f}")
+        m1.metric("Saldo Livre Mensal", formatar_reais(saldo_livre), f"{taxa_poupanca:.1f}% da renda")
+        m2.metric("Patrimônio Líquido", formatar_reais(patrimonio_liquido))
+        m3.metric(f"Reserva Ideal ({meses_reserva} meses)", formatar_reais(reserva_ideal))
         m4.metric("Cobertura Atual", f"{cobertura_meses:.1f} meses")
 
         st.markdown("---")
@@ -152,20 +204,20 @@ with tab3:
         st.markdown("---")
         st.markdown("### 2. Plano de Ação Recomendado")
         if saldo_livre < 0:
-            st.error(f"🚨 **Estancar Sangria:** Déficit mensal de R$ {abs(saldo_livre):,.2f}. Corte gastos de estilo de vida imediatamente.")
+            st.error(f"🚨 **Rever o orçamento:** déficit mensal de {formatar_reais(abs(saldo_livre))}. Avalie reduzir gastos variáveis.")
         if divida_total > 0:
-            st.warning(f"💳 **Ataque às Dívidas:** Quite os R$ {divida_total:,.2f} priorizando os maiores juros antes de investir.")
+            st.warning(f"💳 **Priorizar dívidas:** saldo devedor de {formatar_reais(divida_total)}. Priorize as dívidas com juros mais altos antes de investir.")
         if falta_reserva > 0 and saldo_livre > 0:
-            st.info(f"🛡️ **Construir Reserva:** Faltam R$ {falta_reserva:,.2f}. Aportando R$ {saldo_livre:,.2f}/mês em Tesouro Selic ou CDB 100% CDI, você conclui em ~{falta_reserva/saldo_livre:.1f} meses.")
+            st.info(f"🛡️ **Construir reserva:** faltam {formatar_reais(falta_reserva)}. Com aportes de {formatar_reais(saldo_livre)}/mês, a meta pode ser alcançada em aproximadamente {falta_reserva/saldo_livre:.1f} meses.")
         elif falta_reserva == 0 and divida_total == 0:
             st.success("✅ **Base Sólida:** Sua reserva está completa e sem dívidas. Direcione os aportes para multiplicação de patrimônio conforme seu perfil de risco.")
 
         st.markdown("---")
-        st.markdown("### 3. Projeção Patrimonial (Juros Compostos Reais)")
+        st.markdown("### 3. Projeção patrimonial")
         taxa_anual = 0.06 if "Conservador" in risco else 0.08 if "Moderado" in risco else 0.10
         aporte_sim = max(saldo_livre, 0.0)
-        st.caption(f"Simulação considerando rentabilidade real de {taxa_anual*100:.0f}% a.a. acima da inflação.")
+        st.caption(f"Estimativa com rentabilidade real de {taxa_anual*100:.0f}% ao ano, acima da inflação. Valores ilustrativos, não garantidos.")
         cols = st.columns(4)
         for idx, anos in enumerate([5, 10, 20, 30]):
             futuro = simular_juros_compostos(reserva_atual, aporte_sim, taxa_anual, anos)
-            cols[idx].metric(f"Em {anos} anos ({idade+anos} anos)", f"R$ {futuro:,.2f}")
+            cols[idx].metric(f"Em {anos} anos (idade: {idade+anos})", formatar_reais(futuro))
