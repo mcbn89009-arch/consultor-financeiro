@@ -1,0 +1,229 @@
+import json
+import os
+from datetime import datetime
+
+ARQUIVO_DADOS = "historico_financeiro.json"
+
+
+def cabecalho(titulo):
+    print("\n" + "=" * 65)
+    print(f" {titulo.upper()} ".center(65, "="))
+    print("=" * 65 + "\n")
+
+
+def ler_float(pergunta):
+    while True:
+        try:
+            entrada = input(pergunta).replace("R$", "").replace(".", "").replace(",", ".").strip()
+            valor = float(entrada)
+            if valor < 0:
+                print("⚠️ Por favor, insira um valor positivo.")
+                continue
+            return valor
+        except ValueError:
+            print("⚠️ Entrada inválida. Digite apenas números (ex: 4500,50).")
+
+
+def ler_opcao(pergunta, opcoes_validas):
+    while True:
+        resp = input(pergunta).strip().upper()
+        if resp in opcoes_validas:
+            return resp
+        print(f"⚠️ Opção inválida. Escolha entre: {', '.join(opcoes_validas)}")
+
+
+def barra_progresso(percentual, limite_ideal):
+    blocos = min(int(percentual / 5), 20)
+    barra = "█" * blocos + "░" * (20 - blocos)
+    status = "✅" if percentual <= limite_ideal else "⚠️"
+    return f"[{barra}] {percentual:5.1f}% (Meta: <= {limite_ideal}%) {status}"
+
+
+def carregar_historico():
+    if os.path.exists(ARQUIVO_DADOS):
+        with open(ARQUIVO_DADOS, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return []
+
+
+def salvar_diagnostico(registro):
+    historico = carregar_historico()
+    historico.append(registro)
+    with open(ARQUIVO_DADOS, "w", encoding="utf-8") as f:
+        json.dump(historico, f, indent=4, ensure_ascii=False)
+
+
+def simular_juros_compostos(valor_inicial, aporte_mensal, taxa_anual, anos):
+    taxa_mensal = (1 + taxa_anual) ** (1 / 12) - 1
+    meses = anos * 12
+    montante = valor_inicial
+    for _ in range(meses):
+        montante = (montante + aporte_mensal) * (1 + taxa_mensal)
+    return montante
+
+
+def exportar_relatorio_txt(texto_relatorio, nome_cliente):
+    data_str = datetime.now().strftime("%Y%m%d_%H%M")
+    nome_arquivo = f"Diagnostico_{nome_cliente.replace(' ', '_')}_{data_str}.txt"
+    with open(nome_arquivo, "w", encoding="utf-8") as f:
+        f.write(texto_relatorio)
+    print(f"\n📄 Relatório exportado com sucesso para: {nome_arquivo}")
+
+
+def nova_analise():
+    cabecalho("Etapa 1: Anamnese Financeira")
+    nome = input("1. Nome do(a) cliente: ").strip() or "Cliente"
+    idade = int(ler_float("2. Idade: "))
+    dependentes = int(ler_float("3. Número de dependentes financeiros: "))
+
+    print("\n4. Principal fonte de renda:")
+    print("   [A] CLT / Servidor Público (Previsível)")
+    print("   [B] Autônomo / Empresário / Comissionado (Variável)")
+    print("   [C] Aposentado / Renda Passiva")
+    tipo_renda = ler_opcao("   Escolha (A/B/C): ", ["A", "B", "C"])
+
+    print("\n5. Reação a uma queda de 15% nos investimentos em 1 mês:")
+    print("   [C] Vendo tudo, não tolero perdas (Conservador)")
+    print("   [M] Aguardo recuperar (Moderado)")
+    print("   [A] Compro mais barato (Arrojado)")
+    risco = ler_opcao("   Escolha (C/M/A): ", ["C", "M", "A"])
+
+    cabecalho("Etapa 2: Orçamento Mensal e Patrimônio")
+    renda = ler_float("1. Renda líquida mensal total: R$ ")
+    essenciais = ler_float("2. Gastos Essenciais (moradia, contas, mercado, saúde): R$ ")
+    estilo_vida = ler_float("3. Estilo de Vida (lazer, delivery, compras, assinaturas): R$ ")
+    parcelas_dividas = ler_float("4. Parcelas mensais de dívidas/empréstimos: R$ ")
+    reserva_atual = ler_float("5. Patrimônio líquido/investido atual: R$ ")
+    divida_total = ler_float("6. Saldo devedor total (cartão, cheque especial, empréstimos): R$ ")
+
+    # Cálculos Analíticos
+    despesa_total = essenciais + estilo_vida + parcelas_dividas
+    saldo_livre = renda - despesa_total
+    patrimonio_liquido = reserva_atual - divida_total
+
+    pct_essenciais = (essenciais / renda * 100) if renda > 0 else 0
+    pct_estilo = (estilo_vida / renda * 100) if renda > 0 else 0
+    pct_dividas = (parcelas_dividas / renda * 100) if renda > 0 else 0
+    taxa_poupanca = (saldo_livre / renda * 100) if renda > 0 else 0
+
+    meses_reserva = 6 if (tipo_renda in ["A", "C"] and dependentes == 0) else 12
+    custo_base = essenciais + parcelas_dividas
+    reserva_ideal = custo_base * meses_reserva
+    cobertura_meses = (reserva_atual / custo_base) if custo_base > 0 else 0
+    falta_reserva = max(0, reserva_ideal - reserva_atual)
+
+    # Classificação de Perfil
+    if saldo_livre < 0 or pct_dividas > 20 or divida_total > (renda * 3):
+        perfil = "ENDIVIDADO / DEFICITÁRIO"
+    elif reserva_atual < reserva_ideal:
+        perfil = "EQUILIBRADO EM CONSTRUÇÃO"
+    elif taxa_poupanca >= 20 and reserva_atual >= reserva_ideal:
+        perfil = "INVESTIDOR CONSTRUTOR DE RIQUEZA"
+    else:
+        perfil = "POUPADOR CONSERVADOR"
+
+    # Taxa anual estimada (real acima da inflação) por perfil de risco
+    taxas_estimadas = {"C": 0.06, "M": 0.08, "A": 0.10}
+    taxa_anual = taxas_estimadas[risco]
+
+    # Montagem do Relatório
+    linhas = []
+    linhas.append("=" * 65)
+    linhas.append(f"DIAGNÓSTICO FINANCEIRO - {nome.upper()} ({datetime.now().strftime('%d/%m/%Y')})")
+    linhas.append("=" * 65)
+    linhas.append(f"Perfil Atual:       {perfil}")
+    linhas.append(f"Perfil de Risco:    {'Conservador' if risco=='C' else 'Moderado' if risco=='M' else 'Arrojado'}")
+    linhas.append(f"Patrimônio Líquido: R$ {patrimonio_liquido:,.2f} (Ativos: R$ {reserva_atual:,.2f} | Dívidas: R$ {divida_total:,.2f})\n")
+
+    linhas.append("--- 1. DISTRIBUIÇÃO DO ORÇAMENTO (MÉTODO 50/30/20) ---")
+    linhas.append(f"Renda Líquida:      R$ {renda:,.2f}")
+    linhas.append(f"Essenciais:         {barra_progresso(pct_essenciais, 50)} -> R$ {essenciais:,.2f}")
+    linhas.append(f"Estilo de Vida:     {barra_progresso(pct_estilo, 30)} -> R$ {estilo_vida:,.2f}")
+    linhas.append(f"Dívidas Mensais:    {barra_progresso(pct_dividas, 0)} -> R$ {parcelas_dividas:,.2f}")
+    status_poup = "✅" if taxa_poupanca >= 20 else "⚠️"
+    linhas.append(f"Capacidade Aporte:  R$ {saldo_livre:,.2f} ({taxa_poupanca:.1f}% | Meta: >= 20%) {status_poup}\n")
+
+    linhas.append("--- 2. RESERVA DE EMERGÊNCIA ---")
+    linhas.append(f"Ideal ({meses_reserva} meses):   R$ {reserva_ideal:,.2f}")
+    linhas.append(f"Atual:              R$ {reserva_atual:,.2f} (Cobre {cobertura_meses:.1f} meses)")
+    if falta_reserva > 0:
+        linhas.append(f"Déficit:            R$ {falta_reserva:,.2f}")
+        if saldo_livre > 0:
+            linhas.append(f"Tempo estimado:     {falta_reserva / saldo_livre:.1f} meses poupando R$ {saldo_livre:,.2f}/mês\n")
+    else:
+        linhas.append("Status:             ✅ Reserva concluída!\n")
+
+    linhas.append("--- 3. PROJEÇÃO DE ACÚMULO PATRIMONIAL (JUROS COMPOSTOS) ---")
+    aporte_simulado = max(saldo_livre, 0)
+    linhas.append(f"Considerando patrimônio atual (R$ {reserva_atual:,.2f}) + aporte de R$ {aporte_simulado:,.2f}/mês")
+    linhas.append(f"Rentabilidade real estimada: {taxa_anual*100:.0f}% ao ano (acima da inflação):")
+    for anos in:
+        futuro = simular_juros_compostos(reserva_atual, aporte_simulado, taxa_anual, anos)
+        linhas.append(f"  • Em {anos:2d} anos (idade {idade + anos}): R$ {futuro:,.2f}")
+
+    linhas.append("\n--- 4. RECOMENDAÇÕES DO ANALISTA ---")
+    if saldo_livre < 0:
+        linhas.append(f"1. [URGENTE] Déficit mensal de R$ {abs(saldo_livre):,.2f}. Corte gastos de estilo de vida imediatamente.")
+    if divida_total > 0:
+        linhas.append("2. [DÍVIDAS] Priorize quitar dívidas caras (cartão/cheque especial) antes de buscar rentabilidade.")
+    if falta_reserva > 0:
+        linhas.append("3. [SEGURANÇA] Aloque aportes em Tesouro Selic ou CDB 100% CDI com liquidez diária até fechar a reserva.")
+    else:
+        linhas.append("3. [INVESTIMENTOS] Diversifique excedentes entre Pós-fixado, Tesouro IPCA+ e Renda Variável conforme perfil.")
+    if taxa_poupanca < 20 and saldo_livre >= 0:
+        linhas.append("4. [EFICIÊNCIA] Busque elevar sua taxa de poupança para pelo menos 20% da renda líquida.")
+
+    texto_final = "\n".join(linhas)
+    print("\n" + texto_final)
+
+    # Salvar no JSON
+    registro = {
+        "data": datetime.now().strftime("%d/%m/%Y %H:%M"),
+        "cliente": nome,
+        "perfil": perfil,
+        "renda": renda,
+        "saldo_livre": saldo_livre,
+        "reserva_atual": reserva_atual,
+        "divida_total": divida_total,
+        "patrimonio_liquido": patrimonio_liquido,
+    }
+    salvar_diagnostico(registro)
+    print("\n💾 Diagnóstico salvo no histórico local!")
+
+    if ler_opcao("\nDeseja exportar este relatório em arquivo .TXT? (S/N): ", ["S", "N"]) == "S":
+        exportar_relatorio_txt(texto_final, nome)
+
+
+def consultar_historico():
+    cabecalho("Histórico de Diagnósticos Salvos")
+    historico = carregar_historico()
+    if not historico:
+        print("Nenhum diagnóstico encontrado ainda.")
+        return
+
+    for i, item in enumerate(historico, 1):
+        print(
+            f"{i}. [{item['data']}] {item['cliente']} | Perfil: {item['perfil']} | "
+            f"Patrimônio Líq.: R$ {item['patrimonio_liquido']:,.2f} | Saldo Livre: R$ {item['saldo_livre']:,.2f}"
+        )
+
+
+def menu_principal():
+    while True:
+        cabecalho("Consultor Financeiro Analítico v2.0")
+        print("1. Iniciar Novo Diagnóstico Financeiro")
+        print("2. Consultar Histórico de Análises (Evolução)")
+        print("3. Sair")
+        opcao = ler_opcao("\nEscolha uma opção (1/2/3): ", ["1", "2", "3"])
+
+        if opcao == "1":
+            nova_analise()
+        elif opcao == "2":
+            consultar_historico()
+        elif opcao == "3":
+            print("\nEncerrando sistema. Bons investimentos!")
+            break
+
+
+if __name__ == "__main__":
+    menu_principal()
